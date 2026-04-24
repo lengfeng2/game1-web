@@ -165,12 +165,12 @@ function processResult(result: any) {
 
   if (result.changeScene) {
     gameStore.setScene(result.changeScene)
-    loadCurrentScene()
+    setTimeout(() => loadCurrentScene(), 0)
   }
 
   if (result.changeChapter) {
     gameStore.setChapter(result.changeChapter)
-    loadCurrentScene()
+    setTimeout(() => loadCurrentScene(), 0)
   }
 
   if (result.gameEnd) {
@@ -211,7 +211,7 @@ function handleResize() {
 }
 
 watch(() => gameStore.gameState.currentScene, () => {
-  loadCurrentScene()
+  setTimeout(() => loadCurrentScene(), 0)
 })
 
 onMounted(() => {

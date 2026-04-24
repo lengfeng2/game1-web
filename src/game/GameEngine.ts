@@ -71,8 +71,12 @@ export class GameEngine {
 
   private clearScene(): void {
     for (const [, container] of this.sceneObjects) {
-      this.stage.removeChild(container)
-      container.destroy({ children: true })
+      if (!container.destroyed && container.parent) {
+        container.eventMode = 'none'
+        container.removeAllListeners()
+        this.stage.removeChild(container)
+        container.destroy({ children: true })
+      }
     }
     this.sceneObjects.clear()
   }
@@ -322,23 +326,39 @@ export class GameEngine {
         container.eventMode = 'static'
         container.cursor = 'pointer'
         container.on('pointertap', () => {
-          if (this.clickHandler) {
-            this.clickHandler(obj)
+          if (!container.destroyed && container.parent && this.clickHandler) {
+            try {
+              this.clickHandler(obj)
+            } catch (err) {
+              console.warn('Error in click handler:', err)
+            }
           }
         })
 
         container.on('pointerover', () => {
-          container.scale.set(1.1)
-          graphic.clear()
-          graphic.lineStyle(2, 0xFFD700, 0.8)
-          graphic.drawRoundedRect(0, 0, obj.width, obj.height, 5)
+          if (!container.destroyed && container.parent) {
+            try {
+              container.scale.set(1.1)
+              graphic.clear()
+              graphic.lineStyle(2, 0xFFD700, 0.8)
+              graphic.drawRoundedRect(0, 0, obj.width, obj.height, 5)
+            } catch (err) {
+              console.warn('Error in pointerover handler:', err)
+            }
+          }
         })
 
         container.on('pointerout', () => {
-          container.scale.set(1)
-          graphic.clear()
-          graphic.lineStyle(2, 0xffffff, 0.3)
-          graphic.drawRoundedRect(0, 0, obj.width, obj.height, 5)
+          if (!container.destroyed && container.parent) {
+            try {
+              container.scale.set(1)
+              graphic.clear()
+              graphic.lineStyle(2, 0xffffff, 0.3)
+              graphic.drawRoundedRect(0, 0, obj.width, obj.height, 5)
+            } catch (err) {
+              console.warn('Error in pointerout handler:', err)
+            }
+          }
         })
       }
     }
