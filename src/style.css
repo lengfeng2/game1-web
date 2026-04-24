@@ -1,0 +1,275 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Microsoft YaHei', sans-serif;
+  background: #1a1a2e;
+  overflow: hidden;
+}
+
+#app {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.game-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, #16213e 0%, #1a1a2e 100%);
+}
+
+.dialog-box {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 90%;
+  max-width: 800px;
+  background: rgba(0, 0, 0, 0.85);
+  border: 3px solid #4fc3f7;
+  border-radius: 10px;
+  padding: 20px;
+  color: white;
+  z-index: 100;
+}
+
+.dialog-box .speaker {
+  font-size: 18px;
+  font-weight: bold;
+  color: #4fc3f7;
+  margin-bottom: 10px;
+}
+
+.dialog-box .content {
+  font-size: 16px;
+  line-height: 1.6;
+  margin-bottom: 15px;
+}
+
+.dialog-box .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dialog-box .choice-btn {
+  padding: 10px 20px;
+  background: linear-gradient(135deg, #4fc3f7 0%, #29b6f6 100%);
+  border: none;
+  border-radius: 5px;
+  color: white;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.dialog-box .choice-btn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 20px rgba(79, 195, 247, 0.5);
+}
+
+.achievement-popup {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  background: linear-gradient(135deg, #ffd700 0%, #ffb300 100%);
+  border-radius: 10px;
+  padding: 15px 25px;
+  color: #1a1a2e;
+  font-weight: bold;
+  animation: slideIn 0.5s ease-out, fadeOut 0.5s ease-in 2.5s forwards;
+  z-index: 200;
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+.hint-box {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(0, 0, 0, 0.9);
+  border: 2px solid #ffd700;
+  border-radius: 10px;
+  padding: 20px 40px;
+  color: #ffd700;
+  font-size: 18px;
+  text-align: center;
+  z-index: 150;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 20px 10px rgba(255, 215, 0, 0.2);
+  }
+}
+
+.game-hud {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  color: white;
+  z-index: 50;
+}
+
+.game-hud .chapter-info {
+  font-size: 20px;
+  font-weight: bold;
+  margin-bottom: 10px;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.game-hud .inventory {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.game-hud .inventory-item {
+  width: 50px;
+  height: 50px;
+  background: rgba(0, 0, 0, 0.7);
+  border: 2px solid #4fc3f7;
+  border-radius: 5px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 24px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.game-hud .inventory-item:hover {
+  border-color: #ffd700;
+  transform: scale(1.1);
+}
+
+.game-hud .inventory-item.selected {
+  border-color: #ffd700;
+  box-shadow: 0 0 15px rgba(255, 215, 0, 0.5);
+}
+
+.hint-btn {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  padding: 10px 20px;
+  background: linear-gradient(135deg, #ffd700 0%, #ffb300 100%);
+  border: none;
+  border-radius: 5px;
+  color: #1a1a2e;
+  font-weight: bold;
+  cursor: pointer;
+  z-index: 50;
+  transition: all 0.3s ease;
+}
+
+.hint-btn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+}
+
+.hint-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.end-screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.9);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  z-index: 300;
+}
+
+.end-screen.success {
+  background: rgba(0, 50, 0, 0.9);
+}
+
+.end-screen.failure {
+  background: rgba(50, 0, 0, 0.9);
+}
+
+.end-screen h1 {
+  font-size: 48px;
+  margin-bottom: 20px;
+  text-shadow: 0 0 30px currentColor;
+}
+
+.end-screen.success h1 {
+  color: #4caf50;
+}
+
+.end-screen.failure h1 {
+  color: #f44336;
+}
+
+.end-screen p {
+  font-size: 20px;
+  color: white;
+  margin-bottom: 30px;
+  text-align: center;
+  max-width: 600px;
+  line-height: 1.6;
+}
+
+.end-screen button {
+  padding: 15px 40px;
+  font-size: 18px;
+  background: linear-gradient(135deg, #4fc3f7 0%, #29b6f6 100%);
+  border: none;
+  border-radius: 5px;
+  color: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.end-screen button:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 20px rgba(79, 195, 247, 0.5);
+}
+
+.clickable-item {
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.clickable-item:hover {
+  filter: brightness(1.2) drop-shadow(0 0 10px #ffd700);
+}
+
+.clickable-item:active {
+  transform: scale(0.95);
+}
