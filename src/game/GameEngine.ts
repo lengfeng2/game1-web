@@ -1,9 +1,6 @@
 import * as PIXI from 'pixi.js'
 import type { SceneObject, AnimationConfig, EventResult } from '@/types'
 import { getSceneById } from '@/data/scenes'
-import { getDialogById } from '@/data/dialogs'
-import { getAchievementById } from '@/data/achievements'
-import { getHintByScene } from '@/data/hints'
 
 export interface GameEngineOptions {
   width: number
@@ -21,6 +18,8 @@ export class GameEngine {
   private backgroundGraphics: PIXI.Graphics
   private clickHandler: ObjectClickHandler | null = null
   private isReady: boolean = false
+  private isSceneLoading: boolean = false
+  private pendingSceneId: string | null = null
 
   constructor(options: GameEngineOptions) {
     this.app = new PIXI.Application({
@@ -29,12 +28,59 @@ export class GameEngine {
       backgroundColor: options.backgroundColor || 0x1a1a2e,
       antialias: true,
       resolution: window.devicePixelRatio || 1,
-      autoDensity: true
+      autoDensity: true,
+      eventMode: 'passive'
     })
 
     this.stage = this.app.stage
     this.backgroundGraphics = new PIXI.Graphics()
     this.stage.addChild(this.backgroundGraphics)
+
+    this.setupGlobalErrorHandling()
+  }
+
+  private setupGlobalErrorHandling(): void {
+    const originalMapEvent = (this.app.renderer.events as any).mapEvent.bind(this.app.renderer.events)
+    
+    ;(this.app.renderer.events as any).mapEvent = (event: PointerEvent): void => {
+      try {
+        return originalMapEvent(event)
+      } catch (err: any) {
+        if (err.message && err.message.includes('Cannot find propagation path')) {
+          console.warn('Caught PixiJS propagation path error - safely ignored:', err.message)
+          this.resetEventState()
+        } else {
+          throw err
+        }
+      }
+    }
+  }
+
+  private resetEventState(): void {
+    try {
+      const events = this.app.renderer.events as any
+      if (events._activeEventBoundary) {
+        const boundary = events._activeEventBoundary
+        
+        if (boundary.eventTargets) {
+          boundary.eventTargets = []
+        }
+        if (boundary.target) {
+          boundary.target = this.stage
+        }
+        if (boundary.rootTarget) {
+          boundary.rootTarget = this.stage
+        }
+        if (boundary.lastOverTarget !== undefined) {
+          boundary.lastOverTarget = null
+        }
+        if (boundary.lastPointerDownTarget !== undefined) {
+          boundary.lastPointerDownTarget = null
+        }
+      }
+    } catch (err) {
+      console.warn('Error resetting event state:', err)
+    }
   }
 
   public getView(): HTMLCanvasElement {
@@ -50,14 +96,26 @@ export class GameEngine {
   }
 
   public async loadScene(sceneId: string): Promise<void> {
+    if (this.isSceneLoading) {
+      this.pendingSceneId = sceneId
+      return
+    }
+
+    this.isSceneLoading = true
+    this.pendingSceneId = null
+
     const scene = getSceneById(sceneId)
     if (!scene) {
       console.error(`Scene not found: ${sceneId}`)
+      this.isSceneLoading = false
+      this.checkPendingScene()
       return
     }
 
     this.currentSceneId = sceneId
-    this.clearScene()
+    
+    await this.safeClearScene()
+    
     this.drawBackground(scene.background)
 
     for (const obj of scene.objects) {
@@ -67,18 +125,61 @@ export class GameEngine {
     }
 
     this.isReady = true
+    this.isSceneLoading = false
+    
+    this.checkPendingScene()
   }
 
-  private clearScene(): void {
-    for (const [, container] of this.sceneObjects) {
-      if (!container.destroyed && container.parent) {
-        container.eventMode = 'none'
-        container.removeAllListeners()
-        this.stage.removeChild(container)
-        container.destroy({ children: true })
-      }
+  private checkPendingScene(): void {
+    if (this.pendingSceneId) {
+      const pendingId = this.pendingSceneId
+      this.pendingSceneId = null
+      this.loadScene(pendingId)
     }
-    this.sceneObjects.clear()
+  }
+
+  private async safeClearScene(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      for (const [id, container] of this.sceneObjects) {
+        try {
+          if (!container.destroyed) {
+            container.eventMode = 'none'
+            container.cursor = 'default'
+            container.removeAllListeners()
+            container.off('pointertap')
+            container.off('pointerover')
+            container.off('pointerout')
+            container.off('pointermove')
+            container.off('pointerdown')
+            container.off('pointerup')
+            container.off('pointerleave')
+            container.off('pointerenter')
+          }
+        } catch (err) {
+          console.warn(`Error removing listeners from ${id}:`, err)
+        }
+      }
+
+      this.resetEventState()
+
+      requestAnimationFrame(() => {
+        for (const [id, container] of this.sceneObjects) {
+          try {
+            if (!container.destroyed && container.parent) {
+              this.stage.removeChild(container)
+            }
+            if (!container.destroyed) {
+              container.destroy({ children: true, texture: false, baseTexture: false })
+            }
+          } catch (err) {
+            console.warn(`Error destroying container ${id}:`, err)
+          }
+        }
+        this.sceneObjects.clear()
+        this.resetEventState()
+        resolve()
+      })
+    })
   }
 
   private drawBackground(type: string): void {
@@ -227,11 +328,6 @@ export class GameEngine {
   private drawExitBackground(): void {
     const g = this.backgroundGraphics
     
-    const gradient = new PIXI.Graphics()
-    gradient.beginFill(0x1a1a2e)
-    gradient.drawRect(0, 0, this.app.screen.width, this.app.screen.height)
-    gradient.endFill()
-
     g.beginFill(0x1a1a2e)
     g.drawRect(0, 0, this.app.screen.width, this.app.screen.height)
     g.endFill()
@@ -325,39 +421,43 @@ export class GameEngine {
       if (obj.type === 'interactive' || obj.type === 'item') {
         container.eventMode = 'static'
         container.cursor = 'pointer'
+
         container.on('pointertap', () => {
-          if (!container.destroyed && container.parent && this.clickHandler) {
-            try {
+          if (container.destroyed || !container.parent) return
+          if (this.isSceneLoading) return
+          
+          try {
+            if (this.clickHandler) {
               this.clickHandler(obj)
-            } catch (err) {
-              console.warn('Error in click handler:', err)
             }
+          } catch (err) {
+            console.warn('Error in click handler:', err)
           }
         })
 
         container.on('pointerover', () => {
-          if (!container.destroyed && container.parent) {
-            try {
-              container.scale.set(1.1)
-              graphic.clear()
-              graphic.lineStyle(2, 0xFFD700, 0.8)
-              graphic.drawRoundedRect(0, 0, obj.width, obj.height, 5)
-            } catch (err) {
-              console.warn('Error in pointerover handler:', err)
-            }
+          if (container.destroyed || !container.parent) return
+          
+          try {
+            container.scale.set(1.1)
+            graphic.clear()
+            graphic.lineStyle(2, 0xFFD700, 0.8)
+            graphic.drawRoundedRect(0, 0, obj.width, obj.height, 5)
+          } catch (err) {
+            console.warn('Error in pointerover handler:', err)
           }
         })
 
         container.on('pointerout', () => {
-          if (!container.destroyed && container.parent) {
-            try {
-              container.scale.set(1)
-              graphic.clear()
-              graphic.lineStyle(2, 0xffffff, 0.3)
-              graphic.drawRoundedRect(0, 0, obj.width, obj.height, 5)
-            } catch (err) {
-              console.warn('Error in pointerout handler:', err)
-            }
+          if (container.destroyed || !container.parent) return
+          
+          try {
+            container.scale.set(1)
+            graphic.clear()
+            graphic.lineStyle(2, 0xffffff, 0.3)
+            graphic.drawRoundedRect(0, 0, obj.width, obj.height, 5)
+          } catch (err) {
+            console.warn('Error in pointerout handler:', err)
           }
         })
       }
@@ -445,6 +545,11 @@ export class GameEngine {
     const amplitude = 0.1
 
     const ticker = () => {
+      if (container.destroyed) {
+        this.app.ticker.remove(ticker)
+        return
+      }
+      
       time += this.app.ticker.elapsedMS / 1000
       
       if (time >= duration) {
@@ -467,6 +572,11 @@ export class GameEngine {
     const totalShakes = 5
 
     const ticker = () => {
+      if (container.destroyed) {
+        this.app.ticker.remove(ticker)
+        return
+      }
+      
       time += this.app.ticker.elapsedMS / 1000
       
       if (time < duration) {
@@ -489,6 +599,11 @@ export class GameEngine {
     let time = delay
 
     const ticker = () => {
+      if (container.destroyed) {
+        this.app.ticker.remove(ticker)
+        return
+      }
+      
       time += this.app.ticker.elapsedMS / 1000
       
       if (time < duration) {
@@ -511,6 +626,11 @@ export class GameEngine {
     let time = delay
 
     const ticker = () => {
+      if (container.destroyed) {
+        this.app.ticker.remove(ticker)
+        return
+      }
+      
       time += this.app.ticker.elapsedMS / 1000
       
       if (time < duration) {
@@ -533,6 +653,11 @@ export class GameEngine {
     let time = delay
 
     const ticker = () => {
+      if (container.destroyed) {
+        this.app.ticker.remove(ticker)
+        return
+      }
+      
       time += this.app.ticker.elapsedMS / 1000
       
       if (time < duration) {
@@ -559,7 +684,9 @@ export class GameEngine {
       case 'disappear':
         this.fadeAnimation(container, 0.5, 0, 0)
         setTimeout(() => {
-          container.visible = false
+          if (!container.destroyed) {
+            container.visible = false
+          }
         }, 500)
         break
       case 'appear':
@@ -572,27 +699,29 @@ export class GameEngine {
 
   public hideObject(objectId: string): void {
     const container = this.sceneObjects.get(objectId)
-    if (container) {
+    if (container && !container.destroyed) {
       container.visible = false
     }
   }
 
   public showObject(objectId: string): void {
     const container = this.sceneObjects.get(objectId)
-    if (container) {
+    if (container && !container.destroyed) {
       container.visible = true
     }
   }
 
   public resize(width: number, height: number): void {
     this.app.renderer.resize(width, height)
-    if (this.currentSceneId) {
+    if (this.currentSceneId && !this.isSceneLoading) {
       this.loadScene(this.currentSceneId)
     }
   }
 
   public destroy(): void {
-    this.app.destroy(true)
+    this.safeClearScene().then(() => {
+      this.app.destroy(true)
+    })
   }
 
   public getCurrentSceneId(): string {
